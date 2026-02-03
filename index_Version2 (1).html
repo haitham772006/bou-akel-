@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Will you be my Valentine?</title>
+  <style>
+    :root{
+      --bg:#fff2f6;
+      --card:#ffffff;
+      --accent:#ff4d7e;
+      --muted:#6b6b6b;
+    }
+    html,body{
+      height:100%;
+      margin:0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: radial-gradient(circle at 10% 10%, #fff0f4 0%, var(--bg) 40%), linear-gradient(180deg,#fff 0%, #ffeef6 100%);
+      color:#222;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+    }
+
+    .wrap{
+      min-height:100%;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:32px;
+      box-sizing:border-box;
+    }
+
+    .card{
+      width: min(680px, 92vw);
+      background:var(--card);
+      border-radius:16px;
+      box-shadow: 0 8px 30px rgba(230,50,120,0.12);
+      padding:36px;
+      text-align:center;
+      position:relative;
+      overflow:hidden;
+    }
+
+    h1{
+      margin:0 0 8px 0;
+      font-size:28px;
+      letter-spacing:0.2px;
+      color: #222;
+    }
+    p.lead{
+      margin:0 0 28px 0;
+      color:var(--muted);
+      font-size:16px;
+    }
+
+    .button-row{
+      position:relative;
+      height:160px; /* gives area for the moving button */
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      gap:20px;
+    }
+
+    .btn{
+      --pad:14px 22px;
+      background:linear-gradient(180deg,var(--accent),#dd2b69);
+      color:white;
+      border:0;
+      padding:var(--pad);
+      border-radius:10px;
+      font-size:16px;
+      cursor:pointer;
+      box-shadow: 0 8px 18px rgba(255,77,126,0.18);
+      transition:transform .14s ease, box-shadow .14s;
+      user-select:none;
+    }
+    .btn:active{ transform: translateY(1px) scale(.997); }
+    .btn.secondary{
+      background: #f3f3f3;
+      color:#333;
+      box-shadow: 0 6px 14px rgba(60,60,60,0.06);
+      transform:none;
+    }
+
+    /* The moving button is positioned absolutely inside .button-row */
+    .moving-wrap{
+      position:absolute;
+      inset:0;
+      pointer-events:none; /* base layer doesn't block clicks */
+    }
+
+    #noBtn{
+      position:absolute;
+      pointer-events:auto; /* enable clicking the moving button itself */
+      will-change:transform,left,top;
+      transition: transform .18s cubic-bezier(.18,.9,.22,1);
+      white-space:nowrap;
+    }
+
+    /* result / final overlay */
+    .result{
+      margin-top:18px;
+      display:none;
+      align-items:center;
+      gap:16px;
+      justify-content:center;
+      flex-direction:column;
+    }
+
+    .result.show{
+      display:flex;
+      animation:pop .36s ease;
+    }
+
+    .result h2{
+      margin:0;
+      color:var(--accent);
+      font-size:22px;
+      letter-spacing:0.4px;
+    }
+
+    .result img{
+      max-width:320px;
+      width:75%;
+      height:auto;
+      border-radius:12px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.12);
+      display:block;
+    }
+
+    @keyframes pop{
+      from{ transform:translateY(6px) scale(.99); opacity:0; }
+      to{ transform:none; opacity:1; }
+    }
+
+    /* small screens */
+    @media (max-width:420px){
+      .button-row{ height:200px; gap:12px; }
+      .btn{ padding:12px 16px; font-size:15px; }
+      .result img{ width:92%; max-width:260px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card" role="main" aria-labelledby="q">
+      <h1 id="q">Would you like to be my Valentine?</h1>
+      <p class="lead">Choose wisely 💖</p>
+
+      <div class="button-row" id="area">
+        <button id="yesBtn" class="btn" aria-label="Yes, I will be your valentine">Yes</button>
+
+        <!-- The moving button is placed inside the moving-wrap so we can position it freely -->
+        <div class="moving-wrap" aria-hidden="true">
+          <button id="noBtn" class="btn secondary" aria-label="No, I will not" type="button">No</button>
+        </div>
+      </div>
+
+      <div class="result" id="result" aria-live="polite">
+        <h2 id="resultText">Good girl</h2>
+        <!-- PUT YOUR IMAGE LINK IN THE IMG SRC BELOW (replace the placeholder URL) -->
+        <img id="resultImage" src="https://i.pinimg.com/736x/8d/a3/a6/8da3a64fa3caf9d7b0c490706768d659.jpg" alt="Valentine image">
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const noBtn = document.getElementById('noBtn');
+      const yesBtn = document.getElementById('yesBtn');
+      const area = document.getElementById('area');
+      const movingWrap = document.querySelector('.moving-wrap');
+      const result = document.getElementById('result');
+      const resultImage = document.getElementById('resultImage');
+
+      // Ensure the moving button starts in a good position (to the right of Yes).
+      function placeInitial() {
+        // place it near the right side center
+        const wrapRect = area.getBoundingClientRect();
+        const btnRect = noBtn.getBoundingClientRect();
+        const startLeft = Math.max(8, wrapRect.width - btnRect.width - 24);
+        const startTop = Math.max(8, (wrapRect.height - btnRect.height) / 2);
+        noBtn.style.left = startLeft + 'px';
+        noBtn.style.top = startTop + 'px';
+      }
+
+      // Return a random position (left, top) inside the area such that the button is fully visible.
+      function getRandomPosition() {
+        const areaRect = area.getBoundingClientRect();
+        const btnRect = noBtn.getBoundingClientRect();
+
+        const padding = 8; // small padding from edges
+        const maxLeft = Math.max(padding, areaRect.width - btnRect.width - padding);
+        const maxTop = Math.max(padding, areaRect.height - btnRect.height - padding);
+
+        // Try to avoid placing the No button overlapping the Yes button
+        const yesRect = yesBtn.getBoundingClientRect();
+
+        // Convert yesRect to coordinates relative to area
+        const yesRel = {
+          left: yesRect.left - areaRect.left,
+          top: yesRect.top - areaRect.top,
+          right: yesRect.right - areaRect.left,
+          bottom: yesRect.bottom - areaRect.top,
+          width: yesRect.width,
+          height: yesRect.height
+        };
+
+        // pick randoms but ensure not overlapping yes area (with margin)
+        const margin = 14;
+        let attempts = 0;
+        while(attempts < 50){
+          const left = Math.floor(Math.random() * (maxLeft - padding + 1)) + padding;
+          const top  = Math.floor(Math.random() * (maxTop - padding + 1)) + padding;
+
+          const btnLeft = left;
+          const btnTop = top;
+          const btnRight = btnLeft + btnRect.width;
+          const btnBottom = btnTop + btnRect.height;
+
+          const overlap = !(btnRight + margin < yesRel.left ||
+                            btnLeft - margin > yesRel.right ||
+                            btnBottom + margin < yesRel.top ||
+                            btnTop - margin > yesRel.bottom);
+
+          if (!overlap) {
+            return {left: btnLeft, top: btnTop};
+          }
+          attempts++;
+        }
+
+        // fallback: return a position even if overlapping
+        return {
+          left: Math.floor(Math.random() * (maxLeft - padding + 1)) + padding,
+          top: Math.floor(Math.random() * (maxTop - padding + 1)) + padding
+        };
+      }
+
+      // Move the No button smoothly to a new random position.
+      function moveNoButton() {
+        const pos = getRandomPosition();
+        // Use transform for smoother rendering on some browsers:
+        // We set left/top for layout and small transform for animation.
+        noBtn.style.left = pos.left + 'px';
+        noBtn.style.top = pos.top + 'px';
+        // small wiggle
+        noBtn.animate([
+          { transform: 'scale(1)' },
+          { transform: 'scale(1.03)' },
+          { transform: 'scale(1)' }
+        ], { duration: 220, easing: 'ease-out' });
+      }
+
+      // Prevent the No button from being activated — instead move it.
+      noBtn.addEventListener('click', function(ev){
+        ev.preventDefault();
+        moveNoButton();
+      });
+
+      // Also move it if the user tries to hover / approach quickly (optional extra playful behavior).
+      // This makes it harder to click on fast pointer devices.
+      noBtn.addEventListener('mouseenter', function(){
+        // small delay to avoid motion sickness / accidental movement, but still playful
+        setTimeout(() => moveNoButton(), 80);
+      });
+
+      // On touch devices, move on touchstart to avoid it being tapped.
+      noBtn.addEventListener('touchstart', function(ev){
+        ev.preventDefault();
+        moveNoButton();
+      }, {passive:false});
+
+      // Clicking "Yes" reveals the message and image.
+      yesBtn.addEventListener('click', function(){
+        // show the result area
+        result.classList.add('show');
+
+        // Make sure the image alt is present (if user left the placeholder, alt will show).
+        // If you want to change the displayed text, modify the #resultText node.
+        // (The image src is currently the placeholder: replace it with your own link.)
+        // Scroll a tiny bit so the result is visible on small screens
+        result.scrollIntoView({behavior:'smooth', block:'center'});
+      });
+
+      // Recalculate initial positions after images/fonts/resize settle
+      window.addEventListener('load', placeInitial);
+      window.addEventListener('resize', placeInitial);
+
+      // place now in case DOM is ready earlier
+      placeInitial();
+
+      // Accessibility: allow keyboard to activate Yes via Enter/Space defaults; No is intentionally evasive.
+      // If someone manages to focus No and press Enter, we still move it instead of activating any unwanted action.
+      noBtn.addEventListener('keydown', function(e){
+        if (e.key === 'Enter' || e.key === ' '){
+          e.preventDefault();
+          moveNoButton();
+        }
+      });
+
+    })();
+  </script>
+</body>
+</html>
